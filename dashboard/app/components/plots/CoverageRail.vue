@@ -75,41 +75,23 @@ const spans = computed<Span[]>(() => {
 })
 
 /**
- * A single missing day is ~1.4px at a typical width and would vanish into
- * antialiasing — and a one-day hole is exactly what is worth spotting. Gaps are
- * given a floor width, taken back from the neighbouring published runs. The bar
- * is an indicator, not a measurement, so the slight non-linearity is deliberate.
+ * Gaps are drawn as marks positioned over a linear bar rather than as flex
+ * children sized to fit. A one-day gap is ~1.4px and would otherwise vanish,
+ * but widening it in the flow pushes every later span sideways — which made the
+ * rail disagree with the slider thumb by up to 12px near short gaps. Here each
+ * mark is centred on its true midpoint and only `min-width` makes it visible,
+ * so position stays exact and only the mark's own width is approximate.
  */
-const MIN_GAP_PERCENT = 0.9
-
-const sized = computed(() => {
-  const natural = spans.value.map((span) => ({
-    ...span,
-    percent: ((span.end - span.start + 1) / days) * 100,
-  }))
-
-  let borrowed = 0
-  for (const span of natural) {
-    if (span.state === 'present') continue
-    const deficit = MIN_GAP_PERCENT - span.percent
-    if (deficit > 0) {
-      span.percent = MIN_GAP_PERCENT
-      borrowed += deficit
-    }
-  }
-
-  const presentTotal = natural
-    .filter((span) => span.state === 'present')
-    .reduce((sum, span) => sum + span.percent, 0)
-
-  if (borrowed > 0 && presentTotal > borrowed) {
-    const scale = (presentTotal - borrowed) / presentTotal
-    for (const span of natural) {
-      if (span.state === 'present') span.percent *= scale
-    }
-  }
-  return natural
-})
+const marks = computed(() =>
+  spans.value
+    .filter((span) => span.state !== 'present')
+    .map((span) => {
+      const length = span.end - span.start + 1
+      // Midpoint of the span, as a fraction of the year.
+      const centre = ((span.start - 1 + length / 2) / days) * 100
+      return { span, centre, percent: (length / days) * 100 }
+    }),
+)
 
 function tooltip(span: Span): string {
   const range =
@@ -125,7 +107,7 @@ const summary = computed(() => {
   const base = `${published} of ${days} days published.`
   if (missing === 0) return `All ${days} days published.`
   if (!rawLoaded) return `${base} ${missing} missing — raw archive not checked.`
-  const recoverable = sized.value
+  const recoverable = spans.value
     .filter((span) => span.state === 'recoverable')
     .reduce((sum, span) => sum + (span.end - span.start + 1), 0)
   const notRecorded = missing - recoverable
@@ -135,18 +117,21 @@ const summary = computed(() => {
 
 <template>
   <div class="mt-1">
+    <!-- Linear base; gaps are marks laid over it, so x always maps straight to
+         day-of-year and the rail cannot drift against the slider thumb. -->
     <div
       :aria-label="summary"
-      class="flex h-1.5 overflow-hidden rounded-sm w-full"
+      class="bg-primary-500 h-1.5 overflow-hidden relative rounded-sm w-full"
       role="img"
       :title="summary"
     >
       <div
-        v-for="(span, i) in sized"
+        v-for="(mark, i) in marks"
         :key="i"
-        :class="STATE_CLASS[span.state]"
-        :style="{ width: `${span.percent}%` }"
-        :title="tooltip(span)"
+        class="-mark absolute inset-y-0"
+        :class="STATE_CLASS[mark.span.state]"
+        :style="{ left: `${mark.centre}%`, width: `${mark.percent}%` }"
+        :title="tooltip(mark.span)"
       />
     </div>
     <p class="mt-0.5 text-[10px] text-gray-400">{{ summary }}</p>
@@ -154,6 +139,13 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
+/* Centred on the span's true midpoint, so widening a short mark spreads the
+   error symmetrically instead of shifting everything after it. */
+.-mark {
+  min-width: 3px;
+  transform: translateX(-50%);
+}
+
 /* Diagonal hatch keeps "re-runnable" distinct without depending on hue. */
 .-hatched {
   background-color: #fde68a;

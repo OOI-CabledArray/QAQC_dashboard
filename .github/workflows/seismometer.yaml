@@ -36,6 +36,6 @@ jobs:
             python -m ooi_hyd_tools.pipeline \
                 --hyd-refdes ${{ matrix.refdes }} \
                 --flag obs \
-                --s3-sync spectrogram \
+                --s3-sync \
                 --obs-run-type daily \
                 --runner prefect

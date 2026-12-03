@@ -34,4 +34,4 @@ jobs:
           # Authenticate with prefect2 cloud 
           prefect cloud login --key "${{ env.PREFECT_KEY }}" --workspace "${{ env.PREFECT_WORKSPACE }}"
           # Run full acoustic pipeline with LF flag ooipy -> spectrograms
-          python -m ooi_hyd_tools.pipeline --hyd-refdes ${{matrix.refdes}} --flag low_freq --s3-sync spectrogram --runner prefect
+          python -m ooi_hyd_tools.pipeline --hyd-refdes ${{matrix.refdes}} --flag low_freq --s3-sync --runner prefect
